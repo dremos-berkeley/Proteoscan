@@ -247,3 +247,61 @@ The three level-specific functions are:
 
 The peptide thresholds reported by PEAKS are 28.36, 26.79, 24.08 and 23.02 for samples 1-4,
 each at 1.0 % peptide FDR. They are a target for the rescoring stage, not for this module.
+
+## Reporting depth
+
+The protein-group count of the PEAKS-format export (`run_stats.json` `n_protein_groups`, the
+"Protein Groups" of db.summary.html) is kept for PEAKS compatibility. It is **not a depth claim**:
+the export's groups come from peptides at 1% sequence FDR with protein -10lgP ≥ 15, which in
+practice means one accepted peptide is enough, and the group level has no FDR control of its own.
+
+Every pipeline run therefore also writes `depth_summary.json` / `depth_summary.tsv` (and
+`depth_groups.tsv`, one row per group) next to `run_stats.json`, outside `export/`, and copies
+the main numbers into `run_stats.json` under `depth`. The same files are produced for any
+finished run with `python -m proteoscan.depth <sample dir> [--contaminants FILE]
+[--contaminant-gene-regex REGEX] [--out DIR]` (`proteoscan/depth.py`). Quote depth as one of
+these, and name the definition:
+
+| metric | definition |
+|---|---|
+| `sequences_seqfdr1` | target peptide sequences at the 1% sequence-FDR threshold: distinct residue sequences, I = L, modifications ignored (= `n_target_seqs_at_threshold`) |
+| `groups_ge2_sequences` | protein groups with ≥ 2 distinct sequences (I = L, modifications ignored) over all rows of the group in db.protein-peptides.csv |
+| `groups_pgfdr1` | protein groups at 1% protein-group FDR, with the decoy-group count and `estimable` |
+
+Not for depth claims, reported for transparency: `groups_one_sequence` (groups with a single
+sequence) and `peaks_style_groups_compat` (= `n_protein_groups`).
+
+**Group FDR.** The export holds no decoys, so decoy groups are rebuilt from `psms_scored.parquet`:
+PSMs are accepted with the rule of `pipeline.peaks_filter` (the run's sequence threshold, PSM
+floor min(threshold, 20), one row per file/scan/peptide/charge), keeping decoys; every `#DECOY#`
+protein is scored with `proteins.protein_score` over the best score of each of its distinct
+sequences and kept if ≥ 15; each decoy protein is its own group (no parsimony, which is
+conservative). Target groups score as their best Top protein. `fdr.protein_group_fdr` sets the
+threshold. With fewer than 10 decoy groups at the threshold the value is flagged not estimable,
+and the conservative (D+1)/T is the number to quote.
+
+**Contaminants** are removed only when a list is given (`--contaminants`, matched on the group's
+leading accession, i.e. its first Top row; an any-member count is in `checks`). By default
+nothing is removed and the summary says so. Subtracting groups seen in a blank is a property of
+the experiment and belongs in the analysis, not in the pipeline.
+
+**Why these three.** A shuffled-peptide entrapment check (single-pass search, two single-shot
+ion-trap DDA runs of a human cell-line digest) measured the combined false-discovery proportion:
+
+| unit | measured FDP |
+|---|---|
+| sequences at 1% sequence FDR | about 1.3% |
+| groups with ≥ 2 sequences | 0.4-0.7% |
+| groups at 1% protein-group FDR | about 2% (1.9-2.1%), i.e. above the nominal 1% |
+| all PEAKS-style groups | 6.6-7.3% |
+| PEAKS-style groups with one sequence | 22-25% |
+
+So sequences and ≥ 2-sequence groups hold their FDR; the 1% protein-group FDR count is usable
+but measured at about 2%, so say so where it matters; the PEAKS-style total, inflated by
+one-sequence groups, is not a sensitivity measure.
+
+**Entrapment needs `--single-pass`.** The protein-restricted second pass searches proteins found
+in the first pass, so it favours their entrapment counterparts unequally and fails the entrapment
+fairness control (original:entrapment ratio among low-scoring winners far from 1). Run any
+entrapment check with `--single-pass`; the increment that the second pass adds over a single pass
+is not audited by such a check.

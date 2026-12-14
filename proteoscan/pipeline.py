@@ -234,7 +234,8 @@ def peaks_filter(top: pd.DataFrame, cfg: SearchConfig, psm_floor: float = 20.0):
 def run(cfg: SearchConfig, inputs: list[Path], out: Path, mode: str = "tda", model_path: str | None = None,
         sample_name: str = "Sample 1", processes: int = 8, ref: str | None = None,
         features_path: str | None = None, candidates_per_spectrum: int = 3, two_pass: bool = True,
-        fragment_model: str = "HCD2021", summary: bool = True) -> dict:
+        fragment_model: str = "HCD2021", summary: bool = True, contaminants: str | None = None,
+        contaminant_gene_regex: str | None = None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     try:  # lets `proteoscan.summary` find the search parameters of this run later
         cfg.to_yaml(out / "search_config.yml")
@@ -315,6 +316,17 @@ def run(cfg: SearchConfig, inputs: list[Path], out: Path, mode: str = "tda", mod
     stats.update(n_psm_rows=len(psms_tbl), n_peptides=len(peptides_tbl), n_protein_rows=len(proteins_tbl),
                  n_protein_groups=int(proteins_tbl["Protein Group"].nunique()), export_dir=str(export_dir),
                  elapsed_s=time.time() - t0)
+    stats["n_protein_groups_definition"] = (
+        "PEAKS-export group count (groups from peptides at 1% sequence FDR, protein -10lgP >= protein_score_min); "
+        "PEAKS compatibility only, not a depth claim. Depth: see 'depth' and depth_summary.json")
+    try:  # depth summary (docs/PROTEIN_INFERENCE.md "Reporting depth"); written beside, never inside, export/
+        from .depth import depth_fields, summarize, write_summary
+        dsum, dgroups = summarize(out, contaminants=contaminants, contaminant_gene_regex=contaminant_gene_regex,
+                                  run_stats=stats)
+        write_summary(dsum, dgroups, out)
+        stats["depth"] = depth_fields(dsum)
+    except Exception as e:  # secondary output; never fail the run for it
+        log.warning("depth summary skipped: %s", e)
     (out / "run_stats.json").write_text(json.dumps(stats, indent=2))
     if summary:
         try:  # PEAKS-style HTML pages (db.summary.html, db.proteins.html, db.peptides.html, img/)
@@ -346,6 +358,10 @@ def main(argv=None):
     ap.add_argument("--ref", help="PEAKS export dir to compare against")
     ap.add_argument("--single-pass", action="store_true", help="skip the protein-restricted second pass")
     ap.add_argument("--no-summary", action="store_true", help="do not write the PEAKS-style HTML pages")
+    ap.add_argument("--contaminants", help="contaminant accessions (TSV with an 'accession' column, or one per line) "
+                    "removed from the depth summary counts; exports are unchanged")
+    ap.add_argument("--contaminant-gene-regex", help="also treat groups whose leading gene matches as contaminants "
+                    "in the depth summary")
     ap.add_argument("--fragment-model", default="HCD2021",
                     help="fragment-intensity predictor: an MS2PIP model name, or peptdeep:<ckpt> / "
                          "peptdeep:hcd=<ckpt>,cid=<ckpt> (docs/IONTRAP_MODEL.md)")
@@ -358,7 +374,7 @@ def main(argv=None):
         cfg.precursor_mass_offset_ppm = a.precursor_offset_ppm
     stats = run(cfg, [Path(m) for m in a.input], Path(a.out), a.mode, a.model, a.sample_name, a.processes,
                 a.ref, a.features, a.candidates, two_pass=not a.single_pass, fragment_model=a.fragment_model,
-                summary=not a.no_summary)
+                summary=not a.no_summary, contaminants=a.contaminants, contaminant_gene_regex=a.contaminant_gene_regex)
     print(json.dumps(stats, indent=2))
 
 

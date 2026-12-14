@@ -211,3 +211,14 @@ one pool (9,435 vs 9,073 PSMs). Single-seed comparisons carry that noise.
   runs; a configured `precursor_mass_offset_ppm` is applied to the trailer). `ms2_metadata` also read the trailer
   from the spectrum, where OpenMS never puts it, so `trailer_mono` was always None (no downstream use); it now reads
   the Acquisition. Every result above this section predates the fix.
+
+## Reporting depth (2026-12-13, branch feat/depth-summary)
+- `proteoscan/depth.py` and a call at the end of `pipeline.run` write `depth_summary.{json,tsv}` and
+  `depth_groups.tsv` beside `run_stats.json` (not in `export/`, which is unchanged), and add `depth` and
+  `n_protein_groups_definition` to `run_stats.json`; `n_protein_groups` keeps its name and value. A failure there
+  logs a warning and never fails a run. Depth for claims: sequences at 1% sequence FDR, groups with >= 2 sequences,
+  or groups at 1% protein-group FDR, definition named; one-sequence groups and the PEAKS-style group total are not
+  depth claims (docs/PROTEIN_INFERENCE.md "Reporting depth", with the entrapment FDPs behind the rule: the 1% group
+  FDR count measured about 2%). Entrapment checks must use `--single-pass`.
+- Validated on finished runs: the group-FDR port reproduces an earlier per-analysis counter exactly (targets,
+  decoys and counts; the threshold differs only in the 6th decimal, float32 `protein_score` vs a double sum).
