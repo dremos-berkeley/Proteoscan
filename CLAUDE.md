@@ -16,4 +16,7 @@ Rules
   (source file, raw scan, exact modified sequence, charge). Report recall and precision,
   never "concordance" alone.
 - Shared server (128 threads): use <= 32 threads per job, and never more than 2 GPUs.
+- Depth: quote sequences (1% sequence FDR), groups with >= 2 sequences, or groups at 1% protein-group FDR,
+  definition named (depth_summary.json); never `n_protein_groups` / PEAKS-style group totals as sensitivity.
+  Entrapment checks use `--single-pass`. docs/PROTEIN_INFERENCE.md "Reporting depth".
 - Tests: `pytest tests/` (reference-dependent tests skip when data is absent).

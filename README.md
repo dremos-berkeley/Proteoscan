@@ -24,6 +24,12 @@ estimate; quote the conservative `sequence_fdr_conservative` = (D+1)/T instead. 
 claims use `mokapot_q` (mokapot's cross-validated PSM q-value, in `psms_scored.parquet`).
 See docs/STATUS.md "Corrections" (P2).
 
+Depth: quote sequences at 1% sequence FDR, protein groups with >= 2 sequences, or protein groups at 1%
+protein-group FDR, naming the definition; every run writes them to `depth_summary.json` / `.tsv`
+(`python -m proteoscan.depth` for finished runs). The `n_protein_groups` of `run_stats.json` and the
+PEAKS-style group total are export-compatibility counts, not depth claims. See docs/PROTEIN_INFERENCE.md
+"Reporting depth".
+
 Linux below; macOS (Apple Silicon or Intel): see `docs/INSTALL_MACOS.md`, then check any
 install with `python scripts/check_install.py`.
 
